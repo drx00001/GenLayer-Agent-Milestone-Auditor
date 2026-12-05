@@ -1,61 +1,77 @@
-def classify(score):
-    if score >= 85:
-        return "accepted", 10000
-    if score >= 65:
-        return "revision", 5000
-    if score >= 40:
-        return "disputed", 2500
-    return "rejected", 0
+"""Pre-score weights, local bands, and the matching constants in the page."""
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import scoring
 
 
-def score_evidence(evidence):
-    score = 0
-    score += 25 if evidence.get("contract") else 0
-    score += 20 if evidence.get("tests") else 0
-    score += 20 if evidence.get("frontend") else 0
-    score += 20 if evidence.get("deployment_steps") else 0
-    score += 15 if evidence.get("screenshots_or_logs") else 0
-    return score
+class ScoreEvidenceTest(unittest.TestCase):
+    def test_complete_package_scores_100(self):
+        evidence = {
+            "contract": True,
+            "tests": True,
+            "frontend": True,
+            "deployment_steps": True,
+            "screenshots_or_logs": True,
+        }
+        self.assertEqual(scoring.score_evidence(evidence), 100)
+        self.assertEqual(scoring.local_band(100), ("accepted", 10000))
+
+    def test_missing_tests_scores_80(self):
+        evidence = {
+            "contract": True,
+            "tests": False,
+            "frontend": True,
+            "deployment_steps": True,
+            "screenshots_or_logs": True,
+        }
+        self.assertEqual(scoring.score_evidence(evidence), 80)
+        self.assertEqual(scoring.local_band(80), ("revision", 5000))
+
+    def test_contract_only_scores_25(self):
+        evidence = {
+            "contract": True,
+            "tests": False,
+            "frontend": False,
+            "deployment_steps": False,
+            "screenshots_or_logs": False,
+        }
+        self.assertEqual(scoring.score_evidence(evidence), 25)
+        self.assertEqual(scoring.local_band(25), ("rejected", 0))
+
+    def test_empty_evidence_scores_0(self):
+        self.assertEqual(scoring.score_evidence({}), 0)
+        self.assertEqual(scoring.local_band(0), ("rejected", 0))
+
+    def test_unknown_fields_do_not_add_points(self):
+        self.assertEqual(scoring.score_evidence({"contract": True, "notes": "long note"}), 25)
+
+    def test_weights_sum_to_100(self):
+        self.assertEqual(sum(scoring.WEIGHTS.values()), 100)
+
+    def test_local_band_boundaries(self):
+        self.assertEqual(scoring.local_band(85)[0], "accepted")
+        self.assertEqual(scoring.local_band(84)[0], "revision")
+        self.assertEqual(scoring.local_band(65)[0], "revision")
+        self.assertEqual(scoring.local_band(64)[0], "disputed")
+        self.assertEqual(scoring.local_band(40)[0], "disputed")
+        self.assertEqual(scoring.local_band(39)[0], "rejected")
 
 
-def test_complete_milestone_is_accepted():
-    evidence = {
-        "contract": True,
-        "tests": True,
-        "frontend": True,
-        "deployment_steps": True,
-        "screenshots_or_logs": True,
-    }
-    assert score_evidence(evidence) == 100
-    assert classify(100) == ("accepted", 10000)
-
-
-def test_missing_tests_requires_revision():
-    evidence = {
-        "contract": True,
-        "tests": False,
-        "frontend": True,
-        "deployment_steps": True,
-        "screenshots_or_logs": True,
-    }
-    assert score_evidence(evidence) == 80
-    assert classify(80) == ("revision", 5000)
-
-
-def test_thin_demo_is_rejected_or_disputed():
-    evidence = {
-        "contract": True,
-        "tests": False,
-        "frontend": False,
-        "deployment_steps": False,
-        "screenshots_or_logs": False,
-    }
-    assert score_evidence(evidence) == 25
-    assert classify(25) == ("rejected", 0)
+class FrontendWeightTest(unittest.TestCase):
+    def test_page_uses_the_same_weights_and_bands(self):
+        html = (ROOT / "app" / "index.html").read_text(encoding="utf-8")
+        for key, weight in scoring.WEIGHTS.items():
+            self.assertIn(f"{key}: {weight}", html)
+        for minimum, status, _release in scoring.BANDS:
+            self.assertIn(f'[{minimum}, "{status}"]', html)
+        self.assertIn("Validator status is decided in GenLayer Studio", html)
 
 
 if __name__ == "__main__":
-    test_complete_milestone_is_accepted()
-    test_missing_tests_requires_revision()
-    test_thin_demo_is_rejected_or_disputed()
-    print("policy tests passed")
+    unittest.main(verbosity=2)

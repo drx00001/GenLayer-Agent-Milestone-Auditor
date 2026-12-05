@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GenLayer Agent Milestone Auditor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23166534'/%3E%3C/svg%3E">
   <style>
     :root{color-scheme:light;--bg:#f7f8f4;--panel:#fff;--ink:#16181d;--muted:#667085;--line:#d8ded2;--accent:#166534}
     *{box-sizing:border-box}
@@ -12,18 +13,23 @@
     h1{margin:0 0 6px;font-size:30px}
     h2{margin:0 0 12px;font-size:18px}
     p{margin:0 0 18px;color:var(--muted);line-height:1.55}
+    .gloss{font-weight:500;color:var(--muted);font-size:14px}
+    .caption{margin:0 0 8px;color:var(--muted);font-size:13px}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-    section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+    .grid > *{min-width:0}
+    section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
     label{display:block;margin:13px 0 6px;font-weight:700}
     input,textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:10px;font:inherit;background:#fff}
     textarea{min-height:120px;resize:vertical}
     .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
     .checks label{display:flex;gap:8px;align-items:center;margin:0;font-weight:600;color:#27313f}
     .checks input{width:auto}
-    button,a{display:inline-flex;align-items:center;margin-top:14px;margin-right:8px;border:0;border-radius:6px;padding:10px 14px;background:#151515;color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+    button,a{display:inline-flex;align-items:center;justify-content:center;max-width:100%;margin-top:14px;margin-right:8px;border:0;border-radius:6px;padding:10px 14px;background:#151515;color:#fff;font:inherit;font-weight:700;line-height:1.3;text-align:center;white-space:normal;text-decoration:none;cursor:pointer}
     a{background:var(--accent)}
-    pre{min-height:88px;white-space:pre-wrap;overflow:auto;border-radius:6px;background:#182027;color:#edf7f0;padding:12px}
+    pre{min-height:88px;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;border-radius:6px;background:#182027;color:#edf7f0;padding:12px}
     .score{font-size:34px;font-weight:800;color:var(--accent)}
+    .band{margin:8px 0 0}
+    .warn{margin:8px 0 0;color:#9f1239;font-weight:650;overflow-wrap:anywhere}
     @media(max-width:800px){.grid,.checks{grid-template-columns:1fr}}
   </style>
 </head>
@@ -31,49 +37,54 @@
   <main>
     <h1>GenLayer Agent Milestone Auditor</h1>
     <p>用于 AI 代理项目的里程碑验收: 生成部署参数、证据包、证据哈希和确定性预评分，再交给 GenLayer validators 做 AI 共识判定。</p>
+    <p>Builds constructor arguments, evidence JSON, a SHA-256 evidence hash, and a deterministic pre-score. The page fills these on load and again when a field changes. Validator status is decided in GenLayer Studio, not here. This page does not send a transaction.</p>
 
     <div class="grid">
       <section>
-        <h2>项目与合约参数</h2>
+        <h2>项目与合约参数 <span class="gloss">Project and constructor</span></h2>
         <label for="project">project_name</label>
         <input id="project" value="AI Agent Delivery Milestone Audit">
         <label for="requirements">buyer_requirements</label>
         <textarea id="requirements">Agent must deliver a runnable GenLayer milestone with contract logic, tests, frontend integration, deployment instructions, and evidence that the milestone was used end-to-end.</textarea>
-        <label>release / revision / reject bps</label>
+        <label for="release">release_bps / revision_bps / reject_bps</label>
         <input id="release" value="8500">
-        <input id="revision" value="5000">
-        <input id="reject" value="0">
+        <input id="revision" value="5000" aria-label="revision_bps">
+        <input id="reject" value="0" aria-label="reject_bps">
+        <p id="thresholdNote" class="warn" hidden></p>
       </section>
 
       <section>
-        <h2>里程碑证据</h2>
+        <h2>里程碑证据 <span class="gloss">Milestone evidence</span></h2>
         <label for="milestone">milestone_name</label>
-        <input id="milestone" value="M1: runnable GenLayer audit workflow">
+        <input id="milestone" value="Sample milestone: runnable audit workflow">
         <div class="checks">
-          <label><input id="hasContract" type="checkbox" checked> 合约逻辑</label>
-          <label><input id="hasTests" type="checkbox" checked> 测试</label>
-          <label><input id="hasFrontend" type="checkbox" checked> 前端集成</label>
-          <label><input id="hasDeploy" type="checkbox" checked> 部署步骤</label>
-          <label><input id="hasProof" type="checkbox" checked> 截图或日志证据</label>
+          <label><input id="hasContract" type="checkbox" checked> 合约逻辑 / contract</label>
+          <label><input id="hasTests" type="checkbox" checked> 测试 / tests</label>
+          <label><input id="hasFrontend" type="checkbox" checked> 前端集成 / frontend</label>
+          <label><input id="hasDeploy" type="checkbox" checked> 部署步骤 / deployment steps</label>
+          <label><input id="hasProof" type="checkbox" checked> 截图或日志 / screenshots or logs</label>
         </div>
         <label for="notes">evidence notes</label>
-        <textarea id="notes">Contract deployed in GenLayer Studio, submit_milestone called with generated evidence JSON, verdict returned accepted with release_bps above threshold.</textarea>
-        <button id="build">生成调用参数</button>
-        <a href="https://studio.genlayer.com/contracts" target="_blank" rel="noreferrer">打开 GenLayer Studio</a>
+        <textarea id="notes">Contract, tests, and this page are in the repository. Add notes only for a run you actually did.</textarea>
+        <button id="build" type="button">生成调用参数 / Build arguments</button>
+        <a href="https://studio.genlayer.com/contracts" target="_blank" rel="noreferrer">打开 GenLayer Studio / Open GenLayer Studio</a>
       </section>
     </div>
 
     <div class="grid" style="margin-top:16px">
       <section>
-        <h2>确定性预评分</h2>
+        <h2>确定性预评分 <span class="gloss">Deterministic pre-score</span></h2>
         <div class="score" id="score">0</div>
+        <p id="band" class="band"></p>
         <pre id="evidence"></pre>
       </section>
       <section>
-        <h2>合约调用参数</h2>
+        <h2>合约调用参数 <span class="gloss">Contract call arguments</span></h2>
         <label>constructor args</label>
+        <p class="caption">Order: project_name, buyer_requirements, release_bps, revision_bps, reject_bps.</p>
         <pre id="constructor"></pre>
         <label>submit_milestone args</label>
+        <p class="caption">Order: milestone_name, evidence JSON, SHA-256 hash, deterministic pre-score.</p>
         <pre id="submit"></pre>
       </section>
     </div>
@@ -82,37 +93,98 @@
   <script>
     const $ = id => document.getElementById(id);
     const enc = new TextEncoder();
+    const WEIGHTS = {
+      contract: 25,
+      tests: 20,
+      frontend: 20,
+      deployment_steps: 20,
+      screenshots_or_logs: 15
+    };
+    const LOCAL_BANDS = [
+      [85, "accepted"],
+      [65, "revision"],
+      [40, "disputed"]
+    ];
+    let renderSeq = 0;
 
     async function sha256(text) {
       const hash = await crypto.subtle.digest("SHA-256", enc.encode(text));
       return [...new Uint8Array(hash)].map(x => x.toString(16).padStart(2, "0")).join("");
     }
 
-    function bool(id) {
-      return $(id).checked;
+    function scoreEvidence(evidence) {
+      return (evidence.contract ? WEIGHTS.contract : 0)
+        + (evidence.tests ? WEIGHTS.tests : 0)
+        + (evidence.frontend ? WEIGHTS.frontend : 0)
+        + (evidence.deployment_steps ? WEIGHTS.deployment_steps : 0)
+        + (evidence.screenshots_or_logs ? WEIGHTS.screenshots_or_logs : 0);
+    }
+
+    function localBand(score) {
+      for (const [minimum, status] of LOCAL_BANDS) {
+        if (score >= minimum) return status;
+      }
+      return "rejected";
+    }
+
+    function thresholdWarning(release, revision, reject) {
+      const integers = [release, revision, reject].every(Number.isInteger);
+      const ordered = release >= revision && revision >= reject;
+      const inRange = reject >= 0 && release <= 10000;
+      if (integers && ordered && inRange) return "";
+      return "构造参数需要 release ≥ revision ≥ reject，release 在 0 到 10000，reject 不小于 0。当前数值不符合，Studio 会拒绝部署。Use release >= revision >= reject, with release from 0 to 10000 and reject at least 0.";
     }
 
     async function render() {
+      const seq = ++renderSeq;
+      const release = Number($("release").value);
+      const revision = Number($("revision").value);
+      const reject = Number($("reject").value);
+      const warning = thresholdWarning(release, revision, reject);
+      $("thresholdNote").hidden = warning === "";
+      $("thresholdNote").textContent = warning;
+
       const evidence = {
-        contract: bool("hasContract"),
-        tests: bool("hasTests"),
-        frontend: bool("hasFrontend"),
-        deployment_steps: bool("hasDeploy"),
-        screenshots_or_logs: bool("hasProof"),
+        contract: $("hasContract").checked,
+        tests: $("hasTests").checked,
+        frontend: $("hasFrontend").checked,
+        deployment_steps: $("hasDeploy").checked,
+        screenshots_or_logs: $("hasProof").checked,
         notes: $("notes").value,
         generated_at: new Date().toISOString()
       };
-      const score = (evidence.contract ? 25 : 0) + (evidence.tests ? 20 : 0) + (evidence.frontend ? 20 : 0) + (evidence.deployment_steps ? 20 : 0) + (evidence.screenshots_or_logs ? 15 : 0);
+      const score = scoreEvidence(evidence);
       const evidenceJson = JSON.stringify(evidence, null, 2);
-      const hash = await sha256(evidenceJson);
+      let hash = "";
+      let hashError = "";
+      try {
+        hash = await sha256(evidenceJson);
+      } catch (err) {
+        hashError = "SHA-256 needs a secure page. From the repository root run: python3 -m http.server 8000";
+      }
+      if (seq !== renderSeq) return;
 
       $("score").textContent = `${score}/100`;
+      $("band").textContent = `Local band: ${localBand(score)}. Validator status is decided in GenLayer Studio. 本地分档：${localBand(score)}。验证者结论在 GenLayer Studio 里决定。`;
       $("evidence").textContent = evidenceJson;
-      $("constructor").textContent = JSON.stringify([$("project").value, $("requirements").value, Number($("release").value), Number($("revision").value), Number($("reject").value)], null, 2);
-      $("submit").textContent = JSON.stringify([$("milestone").value, evidenceJson, hash, score], null, 2);
+      $("constructor").textContent = JSON.stringify([
+        $("project").value,
+        $("requirements").value,
+        release,
+        revision,
+        reject
+      ], null, 2);
+      $("submit").textContent = hashError || JSON.stringify([
+        $("milestone").value,
+        evidenceJson,
+        hash,
+        score
+      ], null, 2);
     }
 
     $("build").addEventListener("click", render);
+    document.querySelector("main").addEventListener("input", render);
+    document.querySelector("main").addEventListener("change", render);
     render();
   </script>
 </body>
