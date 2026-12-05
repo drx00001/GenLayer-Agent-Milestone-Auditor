@@ -1,94 +1,95 @@
 # GenLayer Agent Milestone Auditor
 
-一个更完整的 GenLayer 项目: AI 代理交付物里程碑审计与付款释放判定。
+A GenLayer Intelligent Contract that audits one AI-agent milestone and stores the validator verdict.
 
-项目不是单一 prompt demo，而是一个端到端工作流: 买家定义验收要求，代理提交里程碑证据包，前端生成 evidence JSON、证据 hash 和确定性预评分，GenLayer validators 再用 AI 共识判断里程碑是否 `accepted`、`revision`、`rejected` 或 `disputed`。
+A buyer sets the project requirements and three basis-point thresholds. The agent submits a milestone name, an evidence JSON string, an evidence hash, and a deterministic pre-score from 0 to 100. GenLayer validators must agree on a status (`accepted`, `revision`, `rejected`, or `disputed`), a score, a recommended `release_bps`, and a reason. The contract checks that verdict, then stores it.
 
-## 为什么适合作为项目里程碑
+This repository contains the contract, a static page that builds the call arguments, local tests for the pre-score and the contract checks, and docs for a manual Studio run.
 
-- 更深入的合约逻辑: 阈值校验、提交计数、验收统计、证据 hash、状态机和 AI 共识复核。
-- 测试: `tests/test_policy.py` 覆盖验收评分规则。
-- 集成: `app/index.html` 生成部署参数和合约调用参数。
-- 部署/使用证据: `docs/USAGE_EVIDENCE.md` 提供 GenLayer Studio 部署和调用记录模板。
-- 明确进度: `docs/MILESTONES.md` 写明 M1-M4 交付内容。
+The contract does not hold or transfer tokens. `release_bps` on a verdict is a recommendation stored with the result. The contract does not recompute the SHA-256 hash or the pre-score; validators see both in the prompt. No Studio deployment, transaction, or contract address is recorded here.
 
-## 文件结构
+## 中文摘要
 
-```text
-contracts/agent_milestone_auditor.py  GenLayer Intelligent Contract
-app/index.html                        前端参数生成器
-tests/test_policy.py                   本地评分规则测试
-docs/MILESTONES.md                     项目里程碑
-docs/USAGE_EVIDENCE.md                 部署与使用证据模板
-```
+这是一个 GenLayer 智能合约，用来审计 AI 代理的一次里程碑交付，并保存验证者结论。
 
-## 合约功能
+买家设定项目要求和三个基点阈值（`release_bps`、`revision_bps`、`reject_bps`）。代理提交里程碑名称、证据 JSON、证据哈希，以及 0 到 100 的确定性预评分。验证者给出 `accepted`、`revision`、`rejected` 或 `disputed`，以及分数、建议的 `release_bps` 和一句理由。合约检查这些字段后再写入状态。
 
-`AgentMilestoneAuditor` 支持:
+合约不托管、不转账，也不在链上重算哈希或预评分。本仓库没有已部署的合约地址。
 
-- `submit_milestone(milestone_name, evidence_json, evidence_hash, deterministic_score)`
-- `latest_verdict()`
-- `progress()`
-
-合约会检查:
-
-- 付款阈值是否有效。
-- `deterministic_score` 是否在 0 到 100。
-- `evidence_hash` 是否足够长。
-- AI 共识返回的 `status`、`score`、`release_bps` 是否合理。
-- `accepted` 结果是否达到释放阈值。
-
-## 本地测试
+在仓库根目录运行：
 
 ```bash
-cd 02-GenLayer-Agent-Milestone-Auditor
-python3 tests/test_policy.py
+python3 -m unittest discover -s tests -v
 ```
 
-预期输出:
+前端是静态页面。同样在仓库根目录执行 `python3 -m http.server 8000`，打开 http://127.0.0.1:8000/app/ 。页面按钮是「生成调用参数 / Build arguments」。规则、边界和 Studio 步骤见下面的英文说明。
+
+## Repository layout
 
 ```text
-policy tests passed
+contracts/agent_milestone_auditor.py   Studio contract (single file, pinned runner)
+scoring.py                             pre-score weights and the local band
+app/index.html                         static page that builds call arguments
+tests/test_policy.py                   weights, local bands, page/source match
+tests/test_contract.py                 constructor, verdict checks, stored state
+tests/load_contract.py                 GenLayer stand-in used by the contract tests
+docs/architecture.md                   state, checks, and what is left to validators
+docs/studio.md                         manual Studio steps, with no deployment claimed
+.github/workflows/tests.yml            GitHub Actions, Python 3.11 and 3.12
+LICENSE                                MIT
 ```
 
-## GenLayer Studio 部署
+## Submission flow
 
-1. 打开 https://studio.genlayer.com/contracts
-2. 新建或导入 `contracts/agent_milestone_auditor.py`
-3. Constructor args:
+1. Deploy `AgentMilestoneAuditor` with a project name, buyer requirements, and thresholds. Thresholds must satisfy `release_bps >= revision_bps >= reject_bps`, with `reject_bps >= 0` and `release_bps <= 10000`.
+2. Build an evidence JSON object. The page weights `contract` 25, `tests` 20, `frontend` 20, `deployment_steps` 20, and `screenshots_or_logs` 15.
+3. Hash that JSON with SHA-256 and call `submit_milestone` with the milestone name, the JSON string, the hash, and the pre-score.
+4. Validators return the final status, score, `release_bps`, and reason. The contract stores those validator numbers, not the pre-score.
 
-```json
-[
-  "AI Agent Delivery Milestone Audit",
-  "Agent must deliver a runnable GenLayer milestone with contract logic, tests, frontend integration, deployment instructions, and evidence that the milestone was used end-to-end.",
-  8500,
-  5000,
-  0
-]
+`reject_bps` is stored and participates in the constructor ordering check. `submit_milestone` does not compare a verdict against it.
+
+An `accepted` verdict must have `release_bps` at least the configured release threshold. A `rejected` verdict cannot have `release_bps` above the configured revision threshold. `revision` and `disputed` only have to fall inside 0–10000. Scores stay inside 0–100. The reason has to be a non-empty string.
+
+Validators agree when the status matches, the scores differ by at most 8, and the `release_bps` values differ by at most 500.
+
+`latest_verdict()` returns the latest id, status, score, `release_bps`, evidence hash, and reason. `progress()` returns submission, accepted, and disputed counts. A check that fails does not change stored state.
+
+The page also shows a local band for the pre-score: 85–100 `accepted`, 65–84 `revision`, 40–64 `disputed`, and below 40 `rejected`. That band is `scoring.local_band`. The contract does not use it. The illustrative release numbers attached to the band in `scoring.py` (10000, 5000, 2500, 0) are not written on-chain.
+
+Details and the non-goals are in [docs/architecture.md](docs/architecture.md).
+
+## Local tests
+
+From the repository root, with Python 3.11 or 3.12 and the standard library only:
+
+```bash
+python3 -m unittest discover -s tests -v
 ```
 
-4. 打开 `app/index.html`，点击“生成调用参数”。
-5. 复制 `submit_milestone args` 到 GenLayer Studio 调用合约。
-6. 把返回结果记录到 `docs/USAGE_EVIDENCE.md`。
+CI runs that command on Python 3.11 and 3.12 (`.github/workflows/tests.yml`).
 
-## 示例证据包
+The contract tests do not import the real GenLayer package, do not call a model, and do not deploy anything. They load `contracts/agent_milestone_auditor.py` with a small stand-in that provides `gl.Contract`, `UserError`, and a replaceable `run_nondet_unsafe`. The policy tests cover the original three evidence packages (complete = 100, missing tests = 80, contract only = 25) plus the band boundaries. They also check that `app/index.html` still contains the same weights.
 
-```json
-{
-  "contract": true,
-  "tests": true,
-  "frontend": true,
-  "deployment_steps": true,
-  "screenshots_or_logs": true,
-  "notes": "Contract deployed in GenLayer Studio and submit_milestone returned accepted."
-}
+`python3 tests/test_policy.py` still runs the policy file on its own. The command above is the full suite.
+
+## Frontend
+
+`app/index.html` is a static page. The controls are labeled in Chinese and English. Serve it from the repository root so the browser can use the Web Crypto API:
+
+```bash
+python3 -m http.server 8000
 ```
 
-## 里程碑状态
+Open http://127.0.0.1:8000/app/.
 
-当前完成:
+The page fills constructor arguments, evidence JSON, the SHA-256 hash, and the pre-score on load, and it refreshes them when a field changes. **生成调用参数 / Build arguments** refreshes them again. If `release` / `revision` / `reject` break the constructor rule, the page says so and still shows the JSON. Copy the `submit_milestone` arguments into Studio after a real deploy. The hash covers `notes` and `generated_at`, so it changes when those change.
 
-- M1 可运行合约
-- M2 前端集成
-- M3 本地测试
-- M4 部署与使用证据模板
+## GenLayer Studio
+
+Studio steps, the sample constructor JSON, and the official docs links are in [docs/studio.md](docs/studio.md). Short version: load `contracts/agent_milestone_auditor.py` at https://studio.genlayer.com/contracts, deploy with release `8500`, revision `5000`, and reject `0`, then call `submit_milestone` with the arguments from the page.
+
+Keep the first line of the contract. It pins the `py-genlayer` runner hash GenLayer networks require. Run the contract in Studio, not as a plain local Python script.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 drx00001.
