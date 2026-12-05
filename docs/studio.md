@@ -35,7 +35,7 @@ From the repository root:
 python3 -m http.server 8000
 ```
 
-Open http://127.0.0.1:8000/app/. The page builds constructor JSON and `submit_milestone` arguments. Copy the generated `submit_milestone` arguments into Studio after deploy. The page hashes the full evidence JSON, including `notes` and `generated_at`, so a hand-written sample will not match the hash on the page.
+Open http://127.0.0.1:8000/app/. The page builds constructor JSON and `submit_milestone` arguments. Use **Copy constructor** and **Copy submit_milestone** for the exact JSON. The hash is SHA-256 of the evidence JSON (the five checklist fields and `notes`). The same checklist and notes always produce the same hash. A hand-written sample will not match unless it is that same JSON text.
 
 Then call `latest_verdict` and `progress` in Studio to read what was stored.
 

@@ -29,6 +29,8 @@ Later fields track how many submissions were stored, how many of those were `acc
 
 It does not parse `evidence_json`, does not recompute SHA-256, and does not recompute the pre-score from the evidence fields. The prompt includes the project, the buyer requirements, the milestone name, the pre-score, the hash, and the evidence text. Validators are what connect those pieces.
 
+The evidence page hashes a JSON object with the five checklist fields and `notes`. It does not put a timestamp in that object, so the same checklist and notes always produce the same hash. The contract then stores the hash the caller submits after checking that it is at least 16 characters.
+
 The pre-score weights live in `scoring.py` and `app/index.html`:
 
 | Field | Weight |
@@ -52,7 +54,7 @@ The leader asks the model for JSON with `status`, `score`, `release_bps`, and `r
 A malformed payload disagrees. The contract then requires:
 
 - `status` is `accepted`, `revision`, `rejected`, or `disputed`
-- `score` is 0–100 and `release_bps` is 0–10000
+- `score` is 0–100 and `release_bps` is 0–10000. A float or a numeric string is truncated with `int()` before this check, so `70.9` is stored as `70`.
 - `reason` is a non-empty string
 - `accepted` uses `release_bps >=` the configured release threshold
 - `rejected` uses `release_bps <=` the configured revision threshold

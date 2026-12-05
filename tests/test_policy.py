@@ -71,6 +71,20 @@ class FrontendWeightTest(unittest.TestCase):
         for minimum, status, _release in scoring.BANDS:
             self.assertIn(f'[{minimum}, "{status}"]', html)
         self.assertIn("Validator status is decided in GenLayer Studio", html)
+        self.assertNotIn("generated_at", html)
+        self.assertIn("Copy constructor", html)
+        self.assertIn("Copy submit_milestone", html)
+        self.assertIn("/^-?\\d+$/", html)
+
+
+class RepoSurfaceTest(unittest.TestCase):
+    def test_form_notes_and_old_path_stay_out(self):
+        self.assertFalse((ROOT / "00-先看我-上传说明.txt").exists())
+        self.assertFalse((ROOT / "04-重新提交表单填写内容.txt").exists())
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("cd 02-GenLayer-Agent-Milestone-Auditor", readme)
+        self.assertIn("python3 -m unittest discover -s tests -v", readme)
+        self.assertIn("does not run the contract inside GenVM", readme)
 
 
 if __name__ == "__main__":
