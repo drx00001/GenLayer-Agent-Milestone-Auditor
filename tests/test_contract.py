@@ -22,6 +22,10 @@ def verdict(status="revision", score=70, release=5000, reason="Tests are still m
 class ContractRulesTest(unittest.TestCase):
     def setUp(self):
         self.module = load_auditor()
+        def unset_prompt(*args, **kwargs):
+            raise AssertionError("test did not stub gl.nondet.exec_prompt")
+
+        self.module.gl.nondet.exec_prompt = unset_prompt
         self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict()
 
     def make(self, release=8500, revision=5000, reject=0):
@@ -129,6 +133,22 @@ class ContractRulesTest(unittest.TestCase):
         self.assert_user_error("verdict reason must be a non-empty string", lambda: self.submit(auditor))
         self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(score="nope")
         self.assert_user_error("invalid score or release_bps", lambda: self.submit(auditor))
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="rejected", score=101, release=0, reason="Score is above 100."
+        )
+        self.assert_user_error("invalid score or release_bps", lambda: self.submit(auditor))
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="rejected", score=-1, release=0, reason="Score is below 0."
+        )
+        self.assert_user_error("invalid score or release_bps", lambda: self.submit(auditor))
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="rejected", score=10, release=10001, reason="Release is above 10000."
+        )
+        self.assert_user_error("invalid score or release_bps", lambda: self.submit(auditor))
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="rejected", score=10, release=-1, reason="Release is negative."
+        )
+        self.assert_user_error("invalid score or release_bps", lambda: self.submit(auditor))
         self.assertEqual(auditor.latest_verdict(), before)
         self.assertEqual(auditor.progress(), "submissions=0;accepted=0;disputed=0")
 
@@ -187,6 +207,8 @@ class ContractRulesTest(unittest.TestCase):
         self.assertEqual(prompts[0][1], "json")
         self.assertIn("Deterministic pre-score:\n100/100", prompts[0][0])
         self.assertIn("Evidence JSON:\n{}", prompts[0][0])
+        self.assertIn("Evidence hash:\n" + "a" * 64, prompts[0][0])
+        self.assertIn("Milestone:\nSample milestone", prompts[0][0])
         self.assertIn("Ship the contract, tests, and frontend.", prompts[0][0])
         self.assertEqual(auditor.latest_score, 20)
         self.assertEqual(auditor.latest_status, "rejected")
@@ -199,6 +221,39 @@ class ContractRulesTest(unittest.TestCase):
             )
         )
         self.assertFalse(recorded["validator"](leader_payload))
+
+    def test_revision_and_disputed_can_use_the_full_release_range(self):
+        auditor = self.make()
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="revision", score=70, release=10000, reason="Revision at the top of the range."
+        )
+        self.submit(auditor)
+        self.assertEqual(auditor.latest_status, "revision")
+        self.assertEqual(auditor.latest_release_bps, 10000)
+        self.assertEqual(auditor.progress(), "submissions=1;accepted=0;disputed=0")
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="disputed", score=40, release=0, reason="Disputed at zero release."
+        )
+        self.submit(auditor)
+        self.assertEqual(auditor.progress(), "submissions=2;accepted=0;disputed=1")
+
+    def test_non_integer_verdict_numbers_are_truncated(self):
+        auditor = self.make()
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: {
+            "status": "revision",
+            "score": 70.9,
+            "release_bps": 5000.2,
+            "reason": "Truncated with int() before the range check.",
+        }
+        self.submit(auditor)
+        self.assertEqual(auditor.latest_score, 70)
+        self.assertEqual(auditor.latest_release_bps, 5000)
+        self.module.gl.vm.run_nondet_unsafe = lambda leader_fn, validator_fn: verdict(
+            status="revision", score="66", release="1000", reason="Numeric strings are accepted by int()."
+        )
+        self.submit(auditor)
+        self.assertEqual(auditor.latest_score, 66)
+        self.assertEqual(auditor.latest_release_bps, 1000)
 
     def test_agreement_window(self):
         agree = self.module.verdicts_agree
